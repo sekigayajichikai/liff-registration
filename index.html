@@ -150,7 +150,14 @@
                 <p class="example"><span class="ex-mark">例）</span>12班の7番 なら、12 と 7</p>
                 <!-- 合同班（班長が1人で「56・57班」のようにまとめている班）。名簿は合併前の班番号で持っているので、合併前の番号を書いてもらう（言い方は banmap のページ・地図の凡例とそろえる） -->
                 <p class="guide"><b>「56・57班」のように合併した班の方は、合併前の班番号（56 か 57 のどちらか）を入れてください。</b></p>
-                <p class="guide small">わからないときは、班長さんにお聞きいただくか、トーク画面からメッセージでお問い合わせください。</p>
+                <!-- 班番号・戸番を自分でさがせる地図（LINE-docs の banmap。姓は載っていない）。フォームの入力が消えないよう、別の画面で開く -->
+                <p style="margin: 6px 0 10px;">
+                    <a href="https://sekigayajichikai.github.io/LINE-docs/banmap/" target="_blank" rel="noopener" onclick="return openBanmap(this.href)"
+                       style="display: inline-block; padding: 10px 16px; border: 2px solid #00703C; border-radius: 8px; background: #fff; color: #00703C; font-size: 17px; font-weight: bold; text-decoration: none;">
+                        🗺 地図で班番号・戸番をさがす
+                    </a>
+                </p>
+                <p class="guide small">地図でもわからないときは、班長さんにお聞きいただくか、トーク画面からメッセージでお問い合わせください。</p>
                 <div id="hk-msg"></div>
                 <div class="hk">
                     <div class="hk-item"><label for="hanBan">班</label><input type="text" id="hanBan" inputmode="numeric" pattern="[0-9]*" spellcheck="false" autocomplete="off"></div>
@@ -246,6 +253,22 @@
     let sending = false;        // 送信中は2回目の押しを受け付けない
 
     const $ = id => document.getElementById(id);
+
+    /**
+     * 班番号・戸番の地図を開く。LINE の中では、フォームの上に別の画面として開く（閉じるとフォームに戻り、入力は残る）。
+     * LINE の外で開いたとき・開けなかったときは、ふつうのリンクとして別のタブで開く
+     * @param {string} url
+     * @returns {boolean} false ならリンクの既定の動きを止める
+     */
+    function openBanmap(url) {
+        try {
+            if (window.liff && liff.isInClient && liff.isInClient()) {
+                liff.openWindow({ url: url, external: false });
+                return false;
+            }
+        } catch (e) { /* 下のふつうのリンクに任せる */ }
+        return true;
+    }
 
     // ==========================================
     // 入力の読み取り
