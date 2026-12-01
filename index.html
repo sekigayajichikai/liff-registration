@@ -215,6 +215,7 @@
     let profile = null;         // LINEのプロフィール（読み込み時に1回だけ取る）
     let isExistingUser = false; // 登録済みの人か（メッセージの【新規登録】/【情報更新】の切替）
     let savedAge = "";          // 登録済みの年代。「80代以上」など今の選択肢に無い値を、選び直さなければそのまま送る
+    let savedProxy = { isProxy: false, proxyHan: "" }; // 登録済みの代理の情報（フォームでは聞かないが、名簿の列を消さないよう送り返す）
     let nameWarned = false;     // 姓のかなの注意を1回出したか（2回目はそのまま送る）
     let houseWarned = false;    // 班-戸番が見つからない注意を1回出したか（2回目は確かめずに送る）
     let sending = false;        // 送信中は2回目の押しを受け付けない
@@ -259,6 +260,14 @@
         if (!s) return false;
         return /^[ぁ-ゖー゛゜ァ-ヺー・]+$/.test(s) || /^[A-Za-zＡ-Ｚａ-ｚ]+$/.test(s);
     }
+
+    /**
+     * 登録済みの代理をそのまま残すか。以前に代理で登録した人が、役職を「なし」のままにしているときだけ残す
+     * （地区長・班長を選び直したら、代理ではなくなったとみなす）
+     */
+    function keepsProxy() { return savedProxy.isProxy && selectedRole() === "なし"; }
+    /** 名簿に送る役職。代理を残すときは、今までどおり「班長（代理）」 */
+    function roleToSend() { return keepsProxy() ? "班長（代理）" : selectedRole(); }
 
     /** 選んだ役職（"地区長" / "班長" / "なし"） */
     function selectedRole() {
@@ -424,8 +433,10 @@
         $('view-name').innerText = `${u.lastName} ${u.firstName}`;
         $('view-address').innerText = `${u.han}班-${u.koban}番`;
         $('view-age').innerText = u.age || "未選択";
-        // 役職（名簿の「役職（フォーム）」）。「班長の代理」は 2026-12-01 にやめたので、
-        // 以前に代理で登録した人は「なし」として扱う（修正して送ると、名簿の代理も外れる）
+        // 役職（名簿の「役職（フォーム）」）。「班長の代理」は 2026-12-01 に選択肢からやめた。
+        // ただし名簿の代理の列（26後-班長（代理）・代理の担当班）は残す: 以前に代理で登録した人は、
+        // 画面では「なし」に見えるが、役職を選び直さないかぎり、代理の登録をそのまま送り返して名簿を変えない
+        savedProxy = { isProxy: u.isProxy === true || u.role === "班長（代理）", proxyHan: u.proxyHan || "" };
         const savedRole = ["地区長", "班長"].includes(u.role) ? u.role : "";
         if (savedRole) {
             $('view-role').innerText = savedRole;
@@ -527,9 +538,9 @@
                     hanban: han,
                     koban: koban,
                     ageGeneration: age,
-                    role: selectedRole(),      // 名簿の「役職（フォーム）」に入る
-                    isProxy: false,            // 「班長の代理」はやめた。GAS は今もこの2つを読むので、空で送る
-                    proxyHan: "",
+                    role: roleToSend(),        // 名簿の「役職（フォーム）」に入る
+                    isProxy: keepsProxy(),     // 代理はフォームでは聞かない。登録済みの代理は、そのまま送り返して名簿の列を残す
+                    proxyHan: keepsProxy() ? savedProxy.proxyHan : "",
                     busStop: busStop
                 })
             });
@@ -564,7 +575,7 @@
                 `班-戸番：${han}-${koban}`,
                 `年代：${age || "未選択"}`
             ];
-            lines.push(`役職：${selectedRole()}`); // チャット画面で役職が分かるように、「なし」でも入れる
+            lines.push(`役職：${roleToSend()}`); // チャット画面で役職が分かるように、「なし」でも入れる
             if (busStop) lines.push(`お住まいに近いバス停：${busStop}`);
             try {
                 await liff.sendMessages([{ type: 'text', text: lines.join('\n') }]);
