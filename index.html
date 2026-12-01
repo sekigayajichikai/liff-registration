@@ -108,6 +108,12 @@
     </div>
 
     <div class="container">
+        <!-- 見本モード（テストの相手が開いたとき）の帯。登録済みでも初回の画面が出ていることを知らせる -->
+        <div id="demo-banner" hidden style="background: #fff7bf; border: 2px solid #594d00; border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; font-size: 16px; line-height: 1.6; color: #111;">
+            <b>見本モード（説明用）</b><br>
+            初回登録の画面を表示しています。送信しても登録されません。<br>
+            <a href="?mypage=1" style="color: #1d70b8; font-weight: bold;">自分の登録内容を見る</a>
+        </div>
         <h1 id="main-title">利用登録</h1>
         <p class="welcome" id="welcome-msg"></p>
 
@@ -199,6 +205,14 @@
             <button type="button" class="btn" id="submitBtn" onclick="submitForm()">この内容で登録する</button>
         </div>
 
+        <!-- 見本モードで送信ボタンを押したあと（登録はしていない） -->
+        <div id="demo-done" hidden style="text-align: center;">
+            <h2 style="font-size: 22px;">見本はここまでです</h2>
+            <p style="font-size: 18px; line-height: 1.7;">これは説明用の見本なので、<b>登録はされていません</b>。<br>実際は、ここで画面が閉じて、トークに登録内容が届きます。</p>
+            <button type="button" class="btn" onclick="location.href = location.pathname">もう一度、最初から見る</button>
+            <button type="button" class="btn btn-sub" onclick="liff.closeWindow()">閉じる</button>
+        </div>
+
         <!-- LINEの外で開いたときの完了画面 -->
         <div id="success-message" hidden style="text-align: center;">
             <h2 style="font-size: 22px;">完了</h2>
@@ -224,6 +238,7 @@
 
     let profile = null;         // LINEのプロフィール（読み込み時に1回だけ取る）
     let isExistingUser = false; // 登録済みの人か（メッセージの【新規登録】/【情報更新】の切替）
+    let demoMode = false;       // 見本モード（テストの相手が開いたとき。初回の画面を見せるだけで、送信しない）
     let savedAge = "";          // 登録済みの年代。「80代以上」など今の選択肢に無い値を、選び直さなければそのまま送る
     let nameWarned = false;     // 姓のかなの注意を1回出したか（2回目はそのまま送る）
     let houseWarned = false;    // 班-戸番が見つからない注意を1回出したか（2回目は確かめずに送る）
@@ -428,7 +443,15 @@
             });
             const result = await response.json();
 
-            if (result.status === "success") {
+            // 見本モード（2026-12-01）: テストの相手（GAS が demo: true を返す人）は、登録済みでも初回の画面を出す。
+            // 住民に登録のしかたを説明するときに使う。送信しても名簿は変わらない。
+            // 「自分の登録内容を見る」（/?mypage=1）を押したときは、ふつうの動きにする
+            const wantsMyPage = new URLSearchParams(location.search).get('mypage') === '1';
+            if (result.demo === true && !wantsMyPage) {
+                demoMode = true;
+                showNewForm();
+                $('demo-banner').hidden = false;
+            } else if (result.status === "success") {
                 isExistingUser = true;
                 showViewMode(result.data);
             } else {
@@ -440,8 +463,8 @@
             $('loading-overlay').style.display = 'none';
         }
 
-        // 仮登録（フォームを開いたことの記録。応答は使わない）
-        fetch(GAS_URL, { method: "POST", mode: "no-cors", body: JSON.stringify({ action: "temp_register", userId: profile.userId, displayName: profile.displayName }) });
+        // 仮登録（フォームを開いたことの記録。応答は使わない）。見本モードでは記録しない
+        if (!demoMode) fetch(GAS_URL, { method: "POST", mode: "no-cors", body: JSON.stringify({ action: "temp_register", userId: profile.userId, displayName: profile.displayName }) });
     }).catch(err => console.error(err));
 
     /** 初めての人: 入力フォームを出す */
@@ -553,6 +576,17 @@
         const proxyHan = isProxy() ? parseRange($('proxyHan').value, HAN_MAX) : "";
         const age = selectedAge();
         const busStop = selectedBus();
+
+        // 見本モード: 入力の確かめ（上の注意）までは本物と同じに見せ、送信はしない（名簿も、トークへの送信も無し）
+        if (demoMode) {
+            $('main-title').hidden = true;
+            $('welcome-msg').hidden = true;
+            $('input-form').hidden = true;
+            $('demo-banner').hidden = true;
+            $('demo-done').hidden = false;
+            window.scrollTo(0, 0);
+            return;
+        }
 
         setSending(true);
         let result;
