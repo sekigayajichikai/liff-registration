@@ -63,6 +63,9 @@
         .op input[type="checkbox"]:checked { background: #1DB446 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/22px no-repeat; border-color: #138a34; }
         .op input[type="checkbox"]:focus-visible { outline: 4px solid #FFDD00; outline-offset: 2px; }
         /* チェックすると出る「何班の代わりですか」。左の灰色の線でチェックの続きと示す */
+        .reveal { border-left: 5px solid #6f777b; margin: 4px 0 8px 15px; padding: 8px 0 8px 20px; }
+        .reveal label { display: block; font-size: 17px; font-weight: bold; color: #333; margin-bottom: 6px; }
+        .reveal input[type="text"] { width: 120px; font-size: 22px; text-align: center; }
 
         /* 注意: 画面の一番上の一覧と、項目ごとの表示 */
         .err-summary { border: 5px solid #D4351C; padding: 14px 16px; margin: 16px 0 8px; background: #fff; }
@@ -167,11 +170,18 @@
 
             <fieldset class="q" id="fg-dairi">
                 <legend class="lbl"><span class="qno" aria-hidden="true">4</span>役職（任意）</legend>
-                <p class="guide why">地区長・班長の方は選んでください。</p>
-                <!-- 値は名簿の「役職（フォーム）」列にそのまま入る。「班長の代理」は 2026-12-01 にやめた -->
+                <p class="guide why">地区長・班長の方は選んでください。班長さんがLINEを使っていないときに、代わりに受け取る方は「班長の代理」を選んでください。</p>
+                <div id="dairi-msg"></div>
+                <!-- 値は名簿の「役職（フォーム）」列にそのまま入る。代理だけ「班長（代理）」（名簿の 26後-班長（代理）と同じ書き方） -->
                 <label class="rad"><input type="radio" name="role" value="地区長">地区長</label>
                 <label class="rad"><input type="radio" name="role" value="班長">班長</label>
+                <label class="rad"><input type="radio" name="role" value="班長（代理）">班長の代理</label>
                 <label class="rad"><input type="radio" name="role" value="なし" checked>なし</label>
+                <div class="reveal" id="proxy-han-box" hidden>
+                    <label for="proxyHan">何班の代わりですか</label>
+                    <p class="guide small" style="margin: 0 0 8px;">ご自宅の班を入れています。ちがう班の代わりなら、書き直してください。</p>
+                    <input type="text" id="proxyHan" inputmode="numeric" pattern="[0-9]*" spellcheck="false" autocomplete="off">
+                </div>
             </fieldset>
 
             <fieldset class="q" id="fg-bus">
@@ -215,9 +225,9 @@
     let profile = null;         // LINEのプロフィール（読み込み時に1回だけ取る）
     let isExistingUser = false; // 登録済みの人か（メッセージの【新規登録】/【情報更新】の切替）
     let savedAge = "";          // 登録済みの年代。「80代以上」など今の選択肢に無い値を、選び直さなければそのまま送る
-    let savedProxy = { isProxy: false, proxyHan: "" }; // 登録済みの代理の情報（フォームでは聞かないが、名簿の列を消さないよう送り返す）
     let nameWarned = false;     // 姓のかなの注意を1回出したか（2回目はそのまま送る）
     let houseWarned = false;    // 班-戸番が見つからない注意を1回出したか（2回目は確かめずに送る）
+    let proxyHanEdited = false; // 代理の班を本人が書き直したか（書き直したら自宅の班で上書きしない）
     let sending = false;        // 送信中は2回目の押しを受け付けない
 
     const $ = id => document.getElementById(id);
@@ -261,19 +271,18 @@
         return /^[ぁ-ゖー゛゜ァ-ヺー・]+$/.test(s) || /^[A-Za-zＡ-Ｚａ-ｚ]+$/.test(s);
     }
 
-    /**
-     * 登録済みの代理をそのまま残すか。以前に代理で登録した人が、役職を「なし」のままにしているときだけ残す
-     * （地区長・班長を選び直したら、代理ではなくなったとみなす）
-     */
-    function keepsProxy() { return savedProxy.isProxy && selectedRole() === "なし"; }
-    /** 名簿に送る役職。代理を残すときは、今までどおり「班長（代理）」 */
-    function roleToSend() { return keepsProxy() ? "班長（代理）" : selectedRole(); }
-
-    /** 選んだ役職（"地区長" / "班長" / "なし"） */
+    /** 班長の代理にチェックがあるか */
+    /** 選んだ役職（"地区長" / "班長" / "班長（代理）" / "なし"） */
     function selectedRole() {
         const checked = document.querySelector('input[name="role"]:checked');
         return checked ? checked.value : "なし";
     }
+    /** 役職の表示用の文（代理は「班長の代理（12班）」） */
+    function roleLabel(role, proxyHan) {
+        if (role === "班長（代理）") return proxyHan ? `班長の代理（${proxyHan}班）` : "班長の代理";
+        return role || "なし";
+    }
+    function isProxy() { return selectedRole() === "班長（代理）"; }
 
     /** 選んだ「お住まいに近いバス停」の停留所名（登録しないなら ""） */
     function selectedBus() {
@@ -295,7 +304,7 @@
     // ==========================================
 
     /** 項目と、注意の文を入れる場所の対応 */
-    const GROUPS = { 'fg-name': 'name-msg', 'fg-hk': 'hk-msg' };
+    const GROUPS = { 'fg-name': 'name-msg', 'fg-hk': 'hk-msg', 'fg-dairi': 'dairi-msg' };
 
     /**
      * 1つの項目の注意を消す
@@ -369,18 +378,37 @@
         else if (parseRange($('hanBan').value, HAN_MAX) === null) errs.push({ fg: 'fg-hk', input: 'hanBan', text: `班は、1から${HAN_MAX}までの数字で入力してください` });
         if (!toHalfDigits($('koban').value)) errs.push({ fg: 'fg-hk', input: 'koban', text: '戸番を入力してください' });
         else if (parseRange($('koban').value, KOBAN_MAX) === null) errs.push({ fg: 'fg-hk', input: 'koban', text: `戸番は、1から${KOBAN_MAX}までの数字で入力してください` });
+        if (isProxy()) {
+            if (!toHalfDigits($('proxyHan').value)) errs.push({ fg: 'fg-dairi', input: 'proxyHan', text: '何班の代わりか入力してください' });
+            else if (parseRange($('proxyHan').value, HAN_MAX) === null) errs.push({ fg: 'fg-dairi', input: 'proxyHan', text: `何班の代わりかは、1から${HAN_MAX}までの数字で入力してください` });
+        }
         return errs;
     }
 
+    // ==========================================
+    // 代理: 役職で「班長の代理」を選ぶと「何班の代わりですか」を出し、自宅の班を最初から入れておく
+    // ==========================================
+
+    /** 代理の欄の表示を更新する。本人が書き直していなければ、自宅の班を入れる */
+    function refreshProxy() {
+        $('proxy-han-box').hidden = !isProxy();
+        if (isProxy() && !proxyHanEdited) {
+            $('proxyHan').value = parseRange($('hanBan').value, HAN_MAX) || '';
+        }
+    }
+
     // 書き直したら、その項目の注意を消す
+    document.querySelectorAll('input[name="role"]').forEach(r => r.addEventListener('change', () => { refreshProxy(); clearGroup('fg-dairi'); }));
+    $('proxyHan').addEventListener('input', () => { proxyHanEdited = true; clearGroup('fg-dairi'); });
     $('lastName').addEventListener('input', () => { nameWarned = false; clearGroup('fg-name'); });
     $('firstName').addEventListener('input', () => clearGroup('fg-name'));
     ['hanBan', 'koban'].forEach(id => $(id).addEventListener('input', () => {
         houseWarned = false; // 班-戸番を書き直したら、また確かめる
         clearGroup('fg-hk');
+        refreshProxy();
     }));
     // 数字の欄は、離れたときに全角数字を半角に直して見せる（「１２」→「12」）
-    ['hanBan', 'koban'].forEach(id => $(id).addEventListener('blur', () => {
+    ['hanBan', 'koban', 'proxyHan'].forEach(id => $(id).addEventListener('blur', () => {
         $(id).value = toHalfDigits($(id).value);
     }));
 
@@ -433,13 +461,10 @@
         $('view-name').innerText = `${u.lastName} ${u.firstName}`;
         $('view-address').innerText = `${u.han}班-${u.koban}番`;
         $('view-age').innerText = u.age || "未選択";
-        // 役職（名簿の「役職（フォーム）」）。「班長の代理」は 2026-12-01 に選択肢からやめた。
-        // ただし名簿の代理の列（26後-班長（代理）・代理の担当班）は残す: 以前に代理で登録した人は、
-        // 画面では「なし」に見えるが、役職を選び直さないかぎり、代理の登録をそのまま送り返して名簿を変えない
-        savedProxy = { isProxy: u.isProxy === true || u.role === "班長（代理）", proxyHan: u.proxyHan || "" };
-        const savedRole = ["地区長", "班長"].includes(u.role) ? u.role : "";
-        if (savedRole) {
-            $('view-role').innerText = savedRole;
+        // 役職（名簿の「役職（フォーム）」）。古い登録で空なら、代理チェックだけで判断
+        const savedRole = u.role || (u.isProxy ? "班長（代理）" : "");
+        if (savedRole && savedRole !== "なし") {
+            $('view-role').innerText = roleLabel(savedRole, u.proxyHan);
             $('view-role-row').hidden = false;
         }
 
@@ -456,6 +481,11 @@
             $('saved-age-note').hidden = false;
         }
         document.querySelectorAll('input[name="role"]').forEach(r => { r.checked = r.value === (savedRole || "なし"); });
+        if (isProxy() && u.proxyHan) {
+            $('proxyHan').value = u.proxyHan;
+            proxyHanEdited = true; // 保存済みの担当班を自宅の班で上書きしない
+        }
+        refreshProxy();
 
         // お住まいに近いバス停（Supabase のバス設定「行き」の停留所名）。選択肢に無い停留所なら、丸を選ばずに今の登録を知らせる
         if (u.busStop) {
@@ -520,6 +550,7 @@
         const firstName = $('firstName').value.trim();
         const han = parseRange($('hanBan').value, HAN_MAX);
         const koban = parseRange($('koban').value, KOBAN_MAX);
+        const proxyHan = isProxy() ? parseRange($('proxyHan').value, HAN_MAX) : "";
         const age = selectedAge();
         const busStop = selectedBus();
 
@@ -538,9 +569,9 @@
                     hanban: han,
                     koban: koban,
                     ageGeneration: age,
-                    role: roleToSend(),        // 名簿の「役職（フォーム）」に入る
-                    isProxy: keepsProxy(),     // 代理はフォームでは聞かない。登録済みの代理は、そのまま送り返して名簿の列を残す
-                    proxyHan: keepsProxy() ? savedProxy.proxyHan : "",
+                    role: selectedRole(),      // 名簿の「役職（フォーム）」に入る
+                    isProxy: isProxy(),
+                    proxyHan: proxyHan,
                     busStop: busStop
                 })
             });
@@ -575,7 +606,7 @@
                 `班-戸番：${han}-${koban}`,
                 `年代：${age || "未選択"}`
             ];
-            lines.push(`役職：${roleToSend()}`); // チャット画面で役職が分かるように、「なし」でも入れる
+            lines.push(`役職：${roleLabel(selectedRole(), proxyHan)}`); // チャット画面で役職が分かるように、「なし」でも入れる
             if (busStop) lines.push(`お住まいに近いバス停：${busStop}`);
             try {
                 await liff.sendMessages([{ type: 'text', text: lines.join('\n') }]);
