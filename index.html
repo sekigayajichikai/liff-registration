@@ -23,7 +23,8 @@
         /* 項目の区切り: 番号・線・ゆとり（枠で囲まない） */
         .q { margin: 0; padding: 28px 0; border: none; min-width: 0; }
         .q + .q { border-top: 1px solid #b1b4b6; }
-        #fg-dairi { border-bottom: 1px solid #b1b4b6; margin-bottom: 24px; }
+        /* 最後の質問の下にも線を1本（ボタンとの区切り）。質問5を足したとき質問4に残っていて、4と5の間が2本になっていた（2026-12-01） */
+        #fg-bus { border-bottom: 1px solid #b1b4b6; margin-bottom: 24px; }
         .lbl { display: flex; align-items: flex-start; gap: 10px; font-size: 20px; font-weight: bold; line-height: 1.4; color: #111; margin-bottom: 10px; padding: 0; }
         .qno { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: #00703C; color: #fff; font-size: 18px; font-weight: bold; line-height: 1; }
         /* fieldset の見出し（legend）が上の線を隠さないよう、線の下に置く */
@@ -55,6 +56,10 @@
         .rad input[type="radio"] { -webkit-appearance: none; appearance: none; flex: none; width: 34px; height: 34px; margin: 0; border: 2px solid #333; border-radius: 50%; background: #fff; cursor: pointer; }
         .rad input[type="radio"]:checked { background: radial-gradient(circle, #111 0 9px, #fff 10px); }
         .rad input[type="radio"]:focus-visible { outline: 4px solid #FFDD00; outline-offset: 2px; }
+        /* 役職: 縦に並べた四角（いくつでも選べる）。丸＝1つだけ、四角＝いくつでも */
+        .rad input[type="checkbox"] { -webkit-appearance: none; appearance: none; flex: none; width: 34px; height: 34px; margin: 0; border: 2px solid #333; border-radius: 4px; background: #fff; cursor: pointer; }
+        .rad input[type="checkbox"]:checked { background: #111 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/24px no-repeat; }
+        .rad input[type="checkbox"]:focus-visible { outline: 4px solid #FFDD00; outline-offset: 2px; }
 
         /* 代理のチェック: 行全体を押せる白いカード、28px の四角 */
         .op { display: flex; align-items: center; min-height: 56px; box-sizing: border-box; padding: 12px 14px; font-size: 18px; line-height: 1.4; border: 2px solid #333; border-radius: 8px; background: #fff; cursor: pointer; }
@@ -82,6 +87,9 @@
         .msg.err { background: #fdecec; color: #b3261e; border: 1px solid #f1bcb8; }
 
         /* ボタン（GOV.UK: 濃い緑、下に濃い影で「押せる」形。送信中も押せない見た目にはしない） */
+        /* 班・戸番をさがす地図: このフォームの上に画面いっぱいで重ねる（別の画面へ行かないので、閉じれば入力したまま戻れる） */
+        #banmap-layer { position: fixed; inset: 0; z-index: 1000; background: #fff; }
+        #banmap-layer iframe { display: block; width: 100%; height: 100%; border: 0; }
         .btn { display: block; width: 100%; padding: 18px; font-size: 20px; font-weight: bold; color: #fff; background: #00703C; border: none; border-radius: 10px; box-shadow: 0 3px 0 #002d18; cursor: pointer; text-align: center; }
         .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #002d18; }
         .btn:focus-visible { outline: 4px solid #FFDD00; outline-offset: 2px; }
@@ -102,6 +110,8 @@
     </style>
 </head>
 <body>
+    <!-- 班・戸番をさがす地図（質問2のボタンで出す。中身は LINE-docs の banmap のページ） -->
+    <div id="banmap-layer" hidden><iframe id="banmap-frame" title="班番号・戸番をさがす地図"></iframe></div>
     <div id="loading-overlay">
         <div class="spinner"></div>
         <p style="margin-top: 15px; color: #444; font-size: 16px;">読み込み中...</p>
@@ -150,7 +160,7 @@
                 <p class="example"><span class="ex-mark">例）</span>12班の7番 なら、12 と 7</p>
                 <!-- 合同班（班長が1人で「56・57班」のようにまとめている班）。名簿は合併前の班番号で持っているので、合併前の番号を書いてもらう（言い方は banmap のページ・地図の凡例とそろえる） -->
                 <p class="guide"><b>「56・57班」のように合併した班の方は、合併前の班番号（56 か 57 のどちらか）を入れてください。</b></p>
-                <!-- 班番号・戸番を自分でさがせる地図（LINE-docs の banmap。姓は載っていない）。フォームの入力が消えないよう、別の画面で開く -->
+                <!-- 班番号・戸番を自分でさがせる地図（LINE-docs の banmap。姓は載っていない）。フォームの入力が消えないよう、このフォームの上に重ねて開く（地図の右上の「閉じる」で戻る。2026-12-01。それまでは LINE の別の画面で開いていて、戻り方が分かりにくかった） -->
                 <p style="margin: 6px 0 10px;">
                     <a href="https://sekigayajichikai.github.io/LINE-docs/banmap/" target="_blank" rel="noopener" onclick="return openBanmap(this.href)"
                        style="display: inline-block; padding: 10px 16px; border: 2px solid #00703C; border-radius: 8px; background: #fff; color: #00703C; font-size: 17px; font-weight: bold; text-decoration: none;">
@@ -184,12 +194,14 @@
             <fieldset class="q" id="fg-dairi">
                 <legend class="lbl"><span class="qno" aria-hidden="true">4</span>役職（任意）</legend>
                 <p class="guide why">地区長・班長の方は選んでください。班長さんがLINEを使っていないときに、代わりに受け取る方は「班長の代理」を選んでください。</p>
+                <p class="guide small" style="margin: 0 0 6px;">当てはまるものを、<b>いくつでも</b>選べます。役職が無い方は、何も選ばずに次へ進んでください。</p>
                 <div id="dairi-msg"></div>
-                <!-- 値は名簿の「役職（フォーム）」列にそのまま入る。代理だけ「班長（代理）」（名簿の 26後-班長（代理）と同じ書き方） -->
-                <label class="rad"><input type="radio" name="role" value="地区長">地区長</label>
-                <label class="rad"><input type="radio" name="role" value="班長">班長</label>
-                <label class="rad"><input type="radio" name="role" value="班長（代理）">班長の代理</label>
-                <label class="rad"><input type="radio" name="role" value="なし" checked>なし</label>
+                <!-- いくつでも選べる（地区長と班長の兼務、班長と他の班の代理など。2026-12-01 に丸＝1つだけ から変更）。
+                     名簿の「役職（フォーム）」列には、選んだものを「・」でつないで入る（例: 地区長・班長）。何も選ばなければ「なし」。
+                     代理だけ「班長（代理）」（名簿の 26後-班長（代理）と同じ書き方） -->
+                <label class="rad"><input type="checkbox" name="role" value="地区長">地区長</label>
+                <label class="rad"><input type="checkbox" name="role" value="班長">班長</label>
+                <label class="rad"><input type="checkbox" name="role" value="班長（代理）">班長の代理</label>
                 <div class="reveal" id="proxy-han-box" hidden>
                     <label for="proxyHan">何班の代わりですか</label>
                     <p class="guide small" style="margin: 0 0 8px;">ご自宅の班を入れています。ちがう班の代わりなら、書き直してください。</p>
@@ -255,20 +267,31 @@
     const $ = id => document.getElementById(id);
 
     /**
-     * 班番号・戸番の地図を開く。LINE の中では、フォームの上に別の画面として開く（閉じるとフォームに戻り、入力は残る）。
-     * LINE の外で開いたとき・開けなかったときは、ふつうのリンクとして別のタブで開く
+     * 班番号・戸番の地図を、このフォームの上に画面いっぱいで重ねて開く（地図のページを中に読み込む）。
+     * 地図の右上の「閉じる」を押すと地図が消え、入力したままのフォームに戻る。重ねて出せなかったときは、ふつうのリンクとして別のタブで開く
      * @param {string} url
      * @returns {boolean} false ならリンクの既定の動きを止める
      */
     function openBanmap(url) {
         try {
-            if (window.liff && liff.isInClient && liff.isInClient()) {
-                liff.openWindow({ url: url, external: false });
-                return false;
-            }
+            const frame = document.getElementById('banmap-frame');
+            if (!frame.getAttribute('src')) frame.src = url; // 初めて押したときに読み込む（2回目からは、動かした位置のまま出る）
+            document.getElementById('banmap-layer').hidden = false;
+            document.body.style.overflow = 'hidden'; // うしろのフォームが一緒に動かないように
+            return false;
         } catch (e) { /* 下のふつうのリンクに任せる */ }
         return true;
     }
+    /** 地図を消して、フォームに戻る（入力はそのまま） */
+    function closeBanmap() {
+        document.getElementById('banmap-layer').hidden = true;
+        document.body.style.overflow = '';
+    }
+    // 地図のページの「閉じる」が押されると、地図のページから banmap-close と知らせが来る（重ねて出している地図からの知らせだけ聞く）
+    window.addEventListener('message', (ev) => {
+        const frame = document.getElementById('banmap-frame');
+        if (frame && ev.source === frame.contentWindow && ev.data && ev.data.type === 'banmap-close') closeBanmap();
+    });
 
     // ==========================================
     // 入力の読み取り
@@ -310,17 +333,26 @@
     }
 
     /** 班長の代理にチェックがあるか */
-    /** 選んだ役職（"地区長" / "班長" / "班長（代理）" / "なし"） */
+    /** 役職をつなぐ記号（名簿の「役職（フォーム）」に入る形。名簿GAS の MeiboLookup.js と同じにする） */
+    const ROLE_SEP = "・";
+    /** 「地区長・班長」のような文を、1つずつに分ける（"なし"・空は []） */
+    function splitRoles(role) {
+        return String(role || "").split(ROLE_SEP).map(s => s.trim()).filter(s => s && s !== "なし");
+    }
+    /** 選んだ役職（画面の並び順） */
+    function selectedRoles() {
+        return Array.from(document.querySelectorAll('input[name="role"]:checked')).map(c => c.value);
+    }
+    /** 選んだ役職を1つの文にしたもの（"地区長" / "地区長・班長" / "班長（代理）" …。何も選ばなければ "なし"） */
     function selectedRole() {
-        const checked = document.querySelector('input[name="role"]:checked');
-        return checked ? checked.value : "なし";
+        return selectedRoles().join(ROLE_SEP) || "なし";
     }
-    /** 役職の表示用の文（代理は「班長の代理（12班）」） */
+    /** 役職の表示用の文（代理は「班長の代理（12班）」。いくつもあれば「・」でつなぐ） */
     function roleLabel(role, proxyHan) {
-        if (role === "班長（代理）") return proxyHan ? `班長の代理（${proxyHan}班）` : "班長の代理";
-        return role || "なし";
+        const parts = splitRoles(role).map(r => r === "班長（代理）" ? (proxyHan ? `班長の代理（${proxyHan}班）` : "班長の代理") : r);
+        return parts.join(ROLE_SEP) || "なし";
     }
-    function isProxy() { return selectedRole() === "班長（代理）"; }
+    function isProxy() { return selectedRoles().includes("班長（代理）"); }
 
     /** 選んだ「お住まいに近いバス停」の停留所名（登録しないなら ""） */
     function selectedBus() {
@@ -424,7 +456,7 @@
     }
 
     // ==========================================
-    // 代理: 役職で「班長の代理」を選ぶと「何班の代わりですか」を出し、自宅の班を最初から入れておく
+    // 代理: 役職で「班長の代理」を選ぶと（ほかの役職と一緒でも）「何班の代わりですか」を出し、自宅の班を最初から入れておく
     // ==========================================
 
     /** 代理の欄の表示を更新する。本人が書き直していなければ、自宅の班を入れる */
@@ -526,7 +558,8 @@
             $('saved-age-note').textContent = `今のご登録は「${savedAge}」です。選び直さなければ、このまま残ります。`;
             $('saved-age-note').hidden = false;
         }
-        document.querySelectorAll('input[name="role"]').forEach(r => { r.checked = r.value === (savedRole || "なし"); });
+        const savedRoles = splitRoles(savedRole);
+        document.querySelectorAll('input[name="role"]').forEach(r => { r.checked = savedRoles.includes(r.value); });
         if (isProxy() && u.proxyHan) {
             $('proxyHan').value = u.proxyHan;
             proxyHanEdited = true; // 保存済みの担当班を自宅の班で上書きしない
