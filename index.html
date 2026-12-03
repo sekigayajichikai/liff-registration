@@ -194,7 +194,7 @@
             <fieldset class="q" id="fg-dairi">
                 <legend class="lbl"><span class="qno" aria-hidden="true">4</span>役職（任意）</legend>
                 <p class="guide why">地区長・班長の方は選んでください。班長さんがLINEを使っていないときに、代わりに受け取る方は「班長の代理」を選んでください。</p>
-                <p class="guide small" style="margin: 0 0 6px;">当てはまるものを、<b>いくつでも</b>選べます。役職が無い方は、何も選ばずに次へ進んでください。</p>
+                <p class="guide small" style="margin: 0 0 6px;">当てはまるものを、<b>いくつでも</b>選べます。役職が無い方は「役職なし」を選んでください。</p>
                 <div id="dairi-msg"></div>
                 <!-- いくつでも選べる（地区長と班長の兼務、班長と他の班の代理など。2026-12-01 に丸＝1つだけ から変更）。
                      名簿の「役職（フォーム）」列には、選んだものを「・」でつないで入る（例: 地区長・班長）。何も選ばなければ「なし」。
@@ -207,6 +207,9 @@
                     <p class="guide small" style="margin: 0 0 8px;">ご自宅の班を入れています。ちがう班の代わりなら、書き直してください。</p>
                     <input type="text" id="proxyHan" inputmode="numeric" pattern="[0-9]*" spellcheck="false" autocomplete="off">
                 </div>
+                <!-- 役職なし（2026-12-04）。ほかの役職と同時には選べない（選ぶと、ほかのチェックを外す）。
+                     name をほかと分けて、selectedRoles() に入らないようにする（何も選ばないのと同じ「なし」になる） -->
+                <label class="rad"><input type="checkbox" id="role-none" value="なし">役職なし</label>
             </fieldset>
 
             <fieldset class="q" id="fg-bus">
@@ -468,7 +471,15 @@
     }
 
     // 書き直したら、その項目の注意を消す
-    document.querySelectorAll('input[name="role"]').forEach(r => r.addEventListener('change', () => { refreshProxy(); clearGroup('fg-dairi'); }));
+    document.querySelectorAll('input[name="role"]').forEach(r => r.addEventListener('change', () => {
+        if (r.checked) $('role-none').checked = false; // 役職を選んだら「役職なし」を外す
+        refreshProxy(); clearGroup('fg-dairi');
+    }));
+    // 「役職なし」を選んだら、ほかの役職のチェックを外す
+    $('role-none').addEventListener('change', () => {
+        if ($('role-none').checked) document.querySelectorAll('input[name="role"]').forEach(r => { r.checked = false; });
+        refreshProxy(); clearGroup('fg-dairi');
+    });
     $('proxyHan').addEventListener('input', () => { proxyHanEdited = true; clearGroup('fg-dairi'); });
     $('lastName').addEventListener('input', () => { nameWarned = false; clearGroup('fg-name'); });
     $('firstName').addEventListener('input', () => clearGroup('fg-name'));
@@ -560,6 +571,7 @@
         }
         const savedRoles = splitRoles(savedRole);
         document.querySelectorAll('input[name="role"]').forEach(r => { r.checked = savedRoles.includes(r.value); });
+        $('role-none').checked = savedRole === "なし"; // 前に「なし」で登録した人は「役職なし」にチェック
         if (isProxy() && u.proxyHan) {
             $('proxyHan').value = u.proxyHan;
             proxyHanEdited = true; // 保存済みの担当班を自宅の班で上書きしない
