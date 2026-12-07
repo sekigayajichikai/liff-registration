@@ -126,6 +126,13 @@
         </div>
         <h1 id="main-title">利用登録</h1>
         <p class="welcome" id="welcome-msg"></p>
+        <!-- 名簿にこの LINE の登録が無い人へ（2026-12-07 事務局の意見）。前に登録したつもりの人が、
+             初回の画面を見て「登録済みなのに」と止まらないよう、もう一度入力してほしいと伝える -->
+        <div id="not-found-note" hidden style="background: #fff7bf; border: 2px solid #594d00; border-radius: 8px; padding: 12px 14px; margin: 4px 0 18px; font-size: 17px; line-height: 1.7; color: #111;">
+            <b>この LINE では、まだご登録が見つかりません。</b><br>
+            前に登録した方も、届いていなかったか、足りないところがあった可能性があります。お手数ですが、下からもう一度入力してください。<br>
+            登録が済むと、この画面が「マイページ」になり、登録した内容を見たり直したりできます。
+        </div>
 
         <!-- 登録済みの人の確認画面 -->
         <div id="view-mode" hidden>
@@ -522,6 +529,8 @@
                 showViewMode(result.data);
             } else {
                 showNewForm();
+                // 名簿を調べられて、登録が無かったときだけ出す（通信の失敗では出さない）
+                $('not-found-note').hidden = false;
             }
         } catch (e) {
             showNewForm();
@@ -649,6 +658,7 @@
         if (demoMode) {
             $('main-title').hidden = true;
             $('welcome-msg').hidden = true;
+            $('not-found-note').hidden = true;
             $('input-form').hidden = true;
             $('demo-banner').hidden = true;
             $('demo-done').hidden = false;
@@ -719,6 +729,7 @@
         } else {
             $('main-title').hidden = true;
             $('welcome-msg').hidden = true;
+            $('not-found-note').hidden = true;
             $('input-form').hidden = true;
             $('view-mode').hidden = true;
             $('success-message').hidden = false;
